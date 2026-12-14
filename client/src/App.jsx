@@ -74,6 +74,7 @@ export default function App() {
   const [toasts, setToasts] = useState([]);
 
   const commandInputRef = useRef(null);
+  const notifiedOrderIdsRef = useRef(new Set());
 
   const addToast = useCallback((message, type = 'info') => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -82,6 +83,28 @@ export default function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 5200);
   }, []);
+
+  const notifyOrderFilled = useCallback(
+    (order, customMessage) => {
+      if (!order) return;
+      if (order.id !== undefined && order.id !== null) {
+        if (notifiedOrderIdsRef.current.has(order.id)) return;
+        notifiedOrderIdsRef.current.add(order.id);
+        if (notifiedOrderIdsRef.current.size > 200) {
+          const oldest = notifiedOrderIdsRef.current.values().next().value;
+          notifiedOrderIdsRef.current.delete(oldest);
+        }
+      }
+      const msg =
+        customMessage ||
+        `ORDER FILLED: ${order.side} ${order.quantity}× ${order.symbol} @ ${formatPrice(
+          order.filled_price,
+          order.quote_currency
+        )}`;
+      addToast(msg, 'success');
+    },
+    [addToast]
+  );
 
   const refreshAccountData = useCallback(async () => {
     const token = getStoredToken();
@@ -174,13 +197,7 @@ export default function App() {
         const data = JSON.parse(evt.data);
         const o = data?.order;
         if (o) {
-          addToast(
-            `ORDER FILLED: ${o.side} ${o.quantity}× ${o.symbol} @ ${formatPrice(
-              o.filled_price,
-              o.quote_currency
-            )}`,
-            'success'
-          );
+          notifyOrderFilled(o);
           refreshAccountData();
         }
       } catch {
@@ -191,7 +208,7 @@ export default function App() {
     return () => {
       es.close();
     };
-  }, [streamSymbolsKey, user?.id, addToast, refreshAccountData]);
+  }, [streamSymbolsKey, user?.id, notifyOrderFilled, refreshAccountData]);
 
   // Periodically refresh live mark-to-market portfolio P&L when logged in
   useEffect(() => {
@@ -329,7 +346,11 @@ export default function App() {
         body: JSON.stringify({ symbol: sym }),
       });
       setPortfolio(res.portfolio);
-      addToast(`Position ${sym} closed at market.`, 'success');
+      if (res.order) {
+        notifyOrderFilled(res.order, `Position ${sym} closed at market.`);
+      } else {
+        addToast(`Position ${sym} closed at market.`, 'success');
+      }
       refreshAccountData();
     } catch (err) {
       addToast(err.message || 'Failed to close position', 'error');
@@ -368,9 +389,12 @@ export default function App() {
         body: JSON.stringify(payload),
       });
       setPortfolio(res.portfolio);
-      addToast(
-        `OPTION ORDER FILLED: ${res.order.side} ${res.order.quantity}× ${res.order.symbol}`,
-        'success'
+      notifyOrderFilled(
+        res.order,
+        `OPTION ORDER FILLED: ${res.order.side} ${res.order.quantity}× ${res.order.symbol} @ ${formatPrice(
+          res.order.filled_price,
+          res.order.quote_currency
+        )}`
       );
       refreshAccountData();
     } catch (err) {
@@ -475,6 +499,7 @@ export default function App() {
                   setPortfolio(pf);
                   refreshAccountData();
                 }}
+                onOrderFilled={notifyOrderFilled}
                 onOpenAuth={setAuthModalMode}
                 onQuickDemo={handleQuickDemo}
                 authConfig={authConfig}

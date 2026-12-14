@@ -14,6 +14,7 @@ export default function OrderTicket({
   onClearOption,
   onOpenOptionsTab,
   onOrderComplete,
+  onOrderFilled,
   onOpenAuth,
   onQuickDemo,
   authConfig,
@@ -193,10 +194,14 @@ export default function OrderTicket({
       });
       const o = res.order;
       if (o.status === 'FILLED') {
-        onToast(
-          `ORDER FILLED: ${o.side} ${o.quantity}× ${o.symbol} @ ${formatPrice(o.filled_price, o.quote_currency)}`,
-          'success'
-        );
+        if (onOrderFilled) {
+          onOrderFilled(o);
+        } else {
+          onToast(
+            `ORDER FILLED: ${o.side} ${o.quantity}× ${o.symbol} @ ${formatPrice(o.filled_price, o.quote_currency)}`,
+            'success'
+          );
+        }
       } else {
         onToast(
           `ORDER WORKING (${o.order_type}): ${o.side} ${o.quantity}× ${o.symbol}`,
