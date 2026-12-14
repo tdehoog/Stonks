@@ -66,7 +66,10 @@ export function createApp(options = {}) {
           if (filePath.endsWith('.webmanifest')) {
             res.setHeader('Content-Type', 'application/manifest+json');
             res.setHeader('Cache-Control', 'no-cache');
-          } else if (filePath.endsWith(`${path.sep}sw.js`)) {
+          } else if (
+            filePath.endsWith(`${path.sep}sw.js`) ||
+            path.basename(filePath).startsWith('favicon')
+          ) {
             res.setHeader('Cache-Control', 'no-cache');
           }
         },

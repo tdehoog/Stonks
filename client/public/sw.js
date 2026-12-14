@@ -1,11 +1,11 @@
-const CACHE_NAME = 'stonks-terminal-shell-v2';
+const CACHE_NAME = 'stonks-terminal-shell-v3';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
-  '/manifest.webmanifest',
-  '/logo.png',
-  '/icon-192.png',
-  '/icon-512.png',
+  '/manifest.webmanifest?v=2',
+  '/logo.png?v=2',
+  '/icon-192.png?v=2',
+  '/icon-512.png?v=2',
 ];
 
 self.addEventListener('install', (event) => {

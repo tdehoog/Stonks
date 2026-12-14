@@ -180,7 +180,7 @@ export default function TopBar({
         onClick={() => onSelectView('MKT')}
         title="STONKS Terminal — Return to Market View"
       >
-        <img src="/logo.png" alt="STONKS Terminal" className="brand-logo" />
+        <img src="/logo.png?v=2" alt="STONKS Terminal" className="brand-logo" />
         <span>STONKS // TERM</span>
       </div>
 
