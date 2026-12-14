@@ -11,6 +11,7 @@ import {
   searchSymbols,
 } from '../services/marketData.js';
 import { tradingEvents } from '../services/tradingEngine.js';
+import { subscribeQuotes } from '../services/quoteHub.js';
 
 const router = Router();
 
@@ -128,22 +129,7 @@ router.get('/stream', optionalAuth, async (req, res) => {
     }
   };
 
-  // Initial snapshot
-  try {
-    const quotes = await getBatchQuotes(symbols);
-    sendEvent('quotes', { quotes, timestamp: Date.now() });
-  } catch {
-    // ignore
-  }
-
-  const quoteTimer = setInterval(async () => {
-    try {
-      const quotes = await getBatchQuotes(symbols);
-      sendEvent('quotes', { quotes, timestamp: Date.now() });
-    } catch {
-      // ignore
-    }
-  }, 5_000);
+  const unsubscribe = subscribeQuotes(symbols, sendEvent);
 
   const pingTimer = setInterval(() => {
     try {
@@ -162,7 +148,7 @@ router.get('/stream', optionalAuth, async (req, res) => {
   tradingEvents.on('order_filled', onOrderFilled);
 
   req.on('close', () => {
-    clearInterval(quoteTimer);
+    unsubscribe();
     clearInterval(pingTimer);
     tradingEvents.off('order_filled', onOrderFilled);
     res.end();

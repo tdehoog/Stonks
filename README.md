@@ -8,6 +8,7 @@
 
 ## Features
 - **Global Multi-Exchange Market Data (No API key required)**:
+  - **Centralized Backend Quote Hub**: Shares one upstream feed across all connected users with market-hours-aware dynamic caching (`10s` during active trading hours, `60s` when exchanges are closed), concurrency pacing, and automatic HTTP `429` exponential backoff + stale-cache fallback.
   - **Nasdaq Live API** (`api.nasdaq.com`) for real-time US equities, ETFs, Bid/Ask quotes, Top Movers, and live option chains + Greeks.
   - **Yahoo Finance Chart & Search API** (`query1.finance.yahoo.com`) for intraday & multi-year OHLCV candlestick charts, global equities across **NYSE/NASDAQ**, **XETRA (`.DE`)**, **Euronext (`.PA`, `.AS`)**, **LSE (`.L`)**, **TSE (`.T`)**, **HKEX (`.HK`)**, **SIX (`.SW`)**, **TSX (`.TO`)**, major global indices (`^GSPC`, `^IXIC`, `^FTSE`, `^GDAXI`, `^N225`), FX pairs (`EURUSD=X`, `GBPUSD=X`), crypto (`BTC-USD`, `ETH-USD`), and market news.
   - **Live Ticker Autocomplete & Search**: Search by company name or ticker symbol directly in both the `CMD>` command bar and the Watchlist `+ Search or add ticker` input.
@@ -72,6 +73,8 @@ On first startup (when no administrator exists in SQLite yet), the container aut
 | `HTTPS_CERT_PATH` | `/app/certs/cert.pem` | Path to custom PEM server certificate |
 | `HTTPS_KEY_PATH` | `/app/certs/key.pem` | Path to custom PEM private key |
 | `HTTPS_CA_PATH` | `/app/certs/ca.crt` | Path to generated Local CA certificate (downloadable from `F7: ADMIN`) |
+| `QUOTE_TTL_OPEN_MS` | `10000` | Quote cache TTL (ms) while an exchange is open |
+| `QUOTE_TTL_CLOSED_MS` | `60000` | Quote cache TTL (ms) when an exchange is closed / weekend |
 
 ## HTTPS / TLS & Installable Web App (PWA)
 Browsers only activate Service Workers and show the **Install** button in a **Secure Context** (`https://` or `localhost`). You have two options:

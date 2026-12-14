@@ -10,6 +10,8 @@ import {
   setSetting,
 } from '../db.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { getMarketDataStats } from '../services/marketData.js';
+import { getHubStats } from '../services/quoteHub.js';
 import { getTlsConfig } from '../services/tls.js';
 import { adjustUserCash, computePortfolio, resetAccount } from '../services/tradingEngine.js';
 
@@ -81,6 +83,13 @@ router.get('/tls/ca', (_req, res) => {
   res.setHeader('Content-Type', 'application/x-x509-ca-cert');
   res.setHeader('Content-Disposition', 'attachment; filename="stonks-local-ca.crt"');
   res.send(fs.readFileSync(cfg.caPath));
+});
+
+router.get('/market-stats', (_req, res) => {
+  res.json({
+    ...getMarketDataStats(),
+    hub: getHubStats(),
+  });
 });
 
 router.patch('/settings', (req, res) => {

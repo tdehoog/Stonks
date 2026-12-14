@@ -35,6 +35,7 @@ export default function AdminView({
     defaultStartingCash: 10000,
   });
   const [tlsStatus, setTlsStatus] = useState(null);
+  const [marketStats, setMarketStats] = useState(null);
   const [defaultCashInput, setDefaultCashInput] = useState('10000');
   const [loading, setLoading] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -68,14 +69,16 @@ export default function AdminView({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [uRes, sRes, tlsRes] = await Promise.all([
+      const [uRes, sRes, tlsRes, mRes] = await Promise.all([
         apiFetch('/api/admin/users'),
         apiFetch('/api/admin/settings'),
         apiFetch('/api/admin/tls').catch(() => null),
+        apiFetch('/api/admin/market-stats').catch(() => null),
       ]);
       setUsers(uRes.users || []);
       setSettings(sRes);
       if (tlsRes) setTlsStatus(tlsRes);
+      if (mRes) setMarketStats(mRes);
       setDefaultCashInput(String(sRes.defaultStartingCash ?? 10000));
       onAuthConfigChange?.(sRes);
     } catch (err) {
@@ -427,6 +430,50 @@ export default function AdminView({
               </button>
             )}
           </div>
+
+          {marketStats && (
+            <div
+              style={{
+                width: '100%',
+                borderTop: '1px solid var(--border)',
+                paddingTop: 8,
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                gap: 12,
+                fontSize: 10.5,
+              }}
+              className="mono"
+            >
+              <span className="field-label">MARKET DATA HUB:</span>
+              <span>
+                SSE Clients: <strong className="text-amber">{marketStats.hub?.connectedClients ?? 0}</strong>
+              </span>
+              <span>
+                Tracked Tickers: <strong className="text-cyan">{marketStats.hub?.trackedSymbols ?? 0}</strong>
+              </span>
+              <span>
+                Cache Hits: <strong className="text-up">{marketStats.cacheHits ?? 0}</strong>
+              </span>
+              <span>
+                Upstream Calls:{' '}
+                <strong>
+                  {(marketStats.providers?.nasdaq?.requests ?? 0) +
+                    (marketStats.providers?.yahoo?.requests ?? 0)}
+                </strong>
+              </span>
+              <span>
+                Stale Fallbacks: <strong>{marketStats.staleFallbacks ?? 0}</strong>
+              </span>
+              {(marketStats.providers?.nasdaq?.backoffRemainingSec > 0 ||
+                marketStats.providers?.yahoo?.backoffRemainingSec > 0) && (
+                <span className="badge badge-red">
+                  429 BACKOFF ACTIVE (NSQ {marketStats.providers?.nasdaq?.backoffRemainingSec ?? 0}s / YHO{' '}
+                  {marketStats.providers?.yahoo?.backoffRemainingSec ?? 0}s)
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

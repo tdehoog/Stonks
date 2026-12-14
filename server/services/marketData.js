@@ -21,8 +21,13 @@ const YAHOO_HEADERS = {
   Accept: 'application/json, text/plain, */*',
 };
 
+const QUOTE_TTL_OPEN_MS = Number(process.env.QUOTE_TTL_OPEN_MS || 10_000);
+const QUOTE_TTL_CLOSED_MS = Number(process.env.QUOTE_TTL_CLOSED_MS || 60_000);
+const UPSTREAM_MAX_CONCURRENCY = Math.max(1, Number(process.env.UPSTREAM_MAX_CONCURRENCY || 4));
+const UPSTREAM_MIN_INTERVAL_MS = Math.max(0, Number(process.env.UPSTREAM_MIN_INTERVAL_MS || 120));
+
 const TTL = {
-  QUOTE: 5_000,
+  QUOTE: QUOTE_TTL_OPEN_MS,
   SUMMARY: 120_000,
   CHART: 30_000,
   OPTIONS: 45_000,
@@ -36,6 +41,38 @@ const cache = new Map();
 const lastGood = new Map();
 const inflight = new Map();
 
+const metrics = {
+  cacheHits: 0,
+  staleFallbacks: 0,
+};
+
+function createProviderState() {
+  return {
+    active: 0,
+    queue: [],
+    lastRequestAt: 0,
+    backoffUntil: 0,
+    consecutiveRateLimits: 0,
+    requests: 0,
+    rateLimitHits: 0,
+    errors: 0,
+  };
+}
+
+const providerStates = {
+  nasdaq: createProviderState(),
+  yahoo: createProviderState(),
+};
+
+export class RateLimitError extends Error {
+  constructor(provider, retryAfterMs) {
+    super(`Upstream rate limit (${provider}), retrying in ${Math.ceil(retryAfterMs / 1000)}s`);
+    this.name = 'RateLimitError';
+    this.provider = provider;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
 let testProviderOverride = null;
 
 export function setMarketDataTestOverride(overrides) {
@@ -46,12 +83,148 @@ export function clearMarketCache() {
   cache.clear();
   lastGood.clear();
   inflight.clear();
+  metrics.cacheHits = 0;
+  metrics.staleFallbacks = 0;
+  providerStates.nasdaq = createProviderState();
+  providerStates.yahoo = createProviderState();
+}
+
+function getLocalDayAndMinutes(date, timeZone) {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const map = {};
+  for (const p of parts) {
+    map[p.type] = p.value;
+  }
+  const hour = Number(map.hour === '24' ? 0 : map.hour);
+  const minute = Number(map.minute || 0);
+  const weekday = map.weekday;
+  return {
+    isWeekday: weekday !== 'Sat' && weekday !== 'Sun',
+    minutes: hour * 60 + minute,
+  };
+}
+
+export function getDynamicQuoteTtl(symbol, now = new Date()) {
+  const sym = String(symbol || '').trim().toUpperCase();
+  const openMs = QUOTE_TTL_OPEN_MS;
+  const closedMs = QUOTE_TTL_CLOSED_MS;
+
+  if (/-USD$|-EUR$|-GBP$/i.test(sym)) {
+    return openMs;
+  }
+  if (/=X$/i.test(sym)) {
+    const ny = getLocalDayAndMinutes(now, 'America/New_York');
+    return ny.isWeekday ? openMs : closedMs;
+  }
+  if (isPlainUsSymbol(sym) || ['^GSPC', '^IXIC', '^DJI'].includes(sym)) {
+    const ny = getLocalDayAndMinutes(now, 'America/New_York');
+    return ny.isWeekday && ny.minutes >= 240 && ny.minutes <= 1200 ? openMs : closedMs;
+  }
+  if (/\.(AS|DE|PA|L|SW|CO|MI|MC|BR|LS|VI|ST|OL|HE)$/i.test(sym) || ['^AEX', '^FTSE', '^GDAXI', '^FCHI'].includes(sym)) {
+    const eu = getLocalDayAndMinutes(now, 'Europe/Berlin');
+    return eu.isWeekday && eu.minutes >= 450 && eu.minutes <= 1080 ? openMs : closedMs;
+  }
+  if (/\.(T|HK|KS|TW|AX|SI)$/i.test(sym) || sym === '^N225') {
+    const asia = getLocalDayAndMinutes(now, 'Asia/Tokyo');
+    return asia.isWeekday && asia.minutes >= 510 && asia.minutes <= 1020 ? openMs : closedMs;
+  }
+
+  const ny = getLocalDayAndMinutes(now, 'America/New_York');
+  const eu = getLocalDayAndMinutes(now, 'Europe/Berlin');
+  const asia = getLocalDayAndMinutes(now, 'Asia/Tokyo');
+  const anyOpen =
+    (ny.isWeekday && ny.minutes >= 240 && ny.minutes <= 1200) ||
+    (eu.isWeekday && eu.minutes >= 450 && eu.minutes <= 1080) ||
+    (asia.isWeekday && asia.minutes >= 510 && asia.minutes <= 1020);
+  return anyOpen ? openMs : closedMs;
+}
+
+export function isQuoteFresh(symbol) {
+  const sym = String(symbol || '').trim().toUpperCase();
+  const hit = cache.get(`quote:${sym}`);
+  return Boolean(hit && hit.expiresAt > Date.now());
+}
+
+export function getCachedQuote(symbol) {
+  const sym = String(symbol || '').trim().toUpperCase();
+  const hit = cache.get(`quote:${sym}`);
+  if (hit?.value) return hit.value;
+  return lastGood.get(`quote:${sym}`) || null;
+}
+
+export function getMarketDataStats() {
+  const now = Date.now();
+  const formatProvider = (name) => {
+    const s = providerStates[name];
+    return {
+      requests: s.requests,
+      rateLimitHits: s.rateLimitHits,
+      errors: s.errors,
+      backoffRemainingSec: s.backoffUntil > now ? Math.ceil((s.backoffUntil - now) / 1000) : 0,
+    };
+  };
+  return {
+    cacheEntries: cache.size,
+    lastGoodEntries: lastGood.size,
+    cacheHits: metrics.cacheHits,
+    staleFallbacks: metrics.staleFallbacks,
+    providers: {
+      nasdaq: formatProvider('nasdaq'),
+      yahoo: formatProvider('yahoo'),
+    },
+  };
+}
+
+function drainProviderQueue(provider) {
+  const state = providerStates[provider] || providerStates.yahoo;
+  while (state.active < UPSTREAM_MAX_CONCURRENCY && state.queue.length > 0) {
+    const job = state.queue.shift();
+    state.active += 1;
+    Promise.resolve()
+      .then(async () => {
+        if (Date.now() < state.backoffUntil) {
+          throw new RateLimitError(provider, state.backoffUntil - Date.now());
+        }
+        const waitMs = state.lastRequestAt + UPSTREAM_MIN_INTERVAL_MS - Date.now();
+        if (waitMs > 0) {
+          await new Promise((r) => setTimeout(r, waitMs));
+        }
+        if (Date.now() < state.backoffUntil) {
+          throw new RateLimitError(provider, state.backoffUntil - Date.now());
+        }
+        state.lastRequestAt = Date.now();
+        return await job.fn();
+      })
+      .then(job.resolve, job.reject)
+      .finally(() => {
+        state.active -= 1;
+        drainProviderQueue(provider);
+      });
+  }
+}
+
+function scheduleProviderRequest(provider, fn) {
+  const state = providerStates[provider] || providerStates.yahoo;
+  if (Date.now() < state.backoffUntil) {
+    return Promise.reject(new RateLimitError(provider, state.backoffUntil - Date.now()));
+  }
+  return new Promise((resolve, reject) => {
+    state.queue.push({ fn, resolve, reject });
+    drainProviderQueue(provider);
+  });
 }
 
 async function cachedFetch(key, ttlMs, fetcher) {
   const now = Date.now();
   const hit = cache.get(key);
   if (hit && hit.expiresAt > now) {
+    metrics.cacheHits += 1;
     return hit.value;
   }
   if (inflight.has(key)) {
@@ -65,7 +238,11 @@ async function cachedFetch(key, ttlMs, fetcher) {
       return value;
     } catch (err) {
       if (lastGood.has(key)) {
-        return lastGood.get(key);
+        metrics.staleFallbacks += 1;
+        const staleValue = lastGood.get(key);
+        const cooldownMs = Math.min(Math.max(ttlMs, 10_000), 30_000);
+        cache.set(key, { value: staleValue, expiresAt: Date.now() + cooldownMs });
+        return staleValue;
       }
       throw err;
     } finally {
@@ -76,18 +253,44 @@ async function cachedFetch(key, ttlMs, fetcher) {
   return p;
 }
 
-async function fetchJson(url, headers, timeoutMs = 6000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, { headers, signal: controller.signal });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} for ${url}`);
+async function fetchJson(url, headers, timeoutMs = 6000, provider = 'yahoo') {
+  const state = providerStates[provider] || providerStates.yahoo;
+  return scheduleProviderRequest(provider, async () => {
+    state.requests += 1;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { headers, signal: controller.signal });
+      if (res.status === 429) {
+        const retryHeader = Number(res.headers?.get?.('retry-after'));
+        const expBackoff = Math.min(
+          300_000,
+          30_000 * 2 ** Math.min(state.consecutiveRateLimits, 4)
+        );
+        const backoffMs =
+          Number.isFinite(retryHeader) && retryHeader > 0
+            ? Math.min(300_000, retryHeader * 1000)
+            : expBackoff;
+        state.consecutiveRateLimits += 1;
+        state.rateLimitHits += 1;
+        state.backoffUntil = Date.now() + backoffMs;
+        throw new RateLimitError(provider, backoffMs);
+      }
+      if (!res.ok) {
+        state.errors += 1;
+        throw new Error(`HTTP ${res.status} for ${url}`);
+      }
+      state.consecutiveRateLimits = 0;
+      return await res.json();
+    } catch (err) {
+      if (!(err instanceof RateLimitError)) {
+        state.errors += 1;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-    return await res.json();
-  } finally {
-    clearTimeout(timer);
-  }
+  });
 }
 
 export function parseNum(val) {
@@ -127,12 +330,16 @@ async function fetchNasdaqInfoAndSummary(symbol) {
   let assetClass = firstClass;
   let infoJson = await fetchJson(
     `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/info?assetclass=${firstClass}`,
-    NASDAQ_HEADERS
+    NASDAQ_HEADERS,
+    6000,
+    'nasdaq'
   );
   if (!infoJson || !infoJson.data || !infoJson.data.primaryData) {
     infoJson = await fetchJson(
       `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/info?assetclass=${secondClass}`,
-      NASDAQ_HEADERS
+      NASDAQ_HEADERS,
+      6000,
+      'nasdaq'
     );
     assetClass = secondClass;
   }
@@ -146,7 +353,9 @@ async function fetchNasdaqInfoAndSummary(symbol) {
     summaryData = await cachedFetch(`nasdaq:summary:${symbol}:${assetClass}`, TTL.SUMMARY, async () => {
       const sJson = await fetchJson(
         `https://api.nasdaq.com/api/quote/${encodeURIComponent(symbol)}/summary?assetclass=${assetClass}`,
-        NASDAQ_HEADERS
+        NASDAQ_HEADERS,
+        6000,
+        'nasdaq'
       );
       return sJson?.data?.summaryData || null;
     });
@@ -225,7 +434,9 @@ async function fetchNasdaqInfoAndSummary(symbol) {
 async function fetchYahooQuote(symbol) {
   const json = await fetchJson(
     `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1m&range=1d`,
-    YAHOO_HEADERS
+    YAHOO_HEADERS,
+    6000,
+    'yahoo'
   );
   const result = json?.chart?.result?.[0];
   if (!result || !result.meta) {
@@ -289,7 +500,7 @@ export async function getQuote(symbol) {
     return testProviderOverride.getQuote(sym);
   }
 
-  return cachedFetch(`quote:${sym}`, TTL.QUOTE, async () => {
+  return cachedFetch(`quote:${sym}`, getDynamicQuoteTtl(sym), async () => {
     if (isPlainUsSymbol(sym)) {
       try {
         const nasdaqQuote = await fetchNasdaqInfoAndSummary(sym);
@@ -376,7 +587,9 @@ export async function getChart(symbol, range = '1d', interval) {
     const fetchYahooChartRaw = async (r, iv) => {
       const json = await fetchJson(
         `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=${encodeURIComponent(iv)}&range=${encodeURIComponent(r)}`,
-        YAHOO_HEADERS
+        YAHOO_HEADERS,
+        6000,
+        'yahoo'
       );
       return json?.chart?.result?.[0] || null;
     };
@@ -517,12 +730,14 @@ export async function getOptionChain(symbol, expiryFilter = null) {
           fetchJson(
             `https://api.nasdaq.com/api/quote/${encodeURIComponent(sym)}/option-chain?assetclass=${assetClass}&limit=120&money=all${dateParams}`,
             NASDAQ_HEADERS,
-            7000
+            7000,
+            'nasdaq'
           ),
           fetchJson(
             `https://api.nasdaq.com/api/quote/${encodeURIComponent(sym)}/option-chain/greeks?assetclass=${assetClass}&limit=120&money=all${dateParams}`,
             NASDAQ_HEADERS,
-            7000
+            7000,
+            'nasdaq'
           ).catch(() => null),
         ]);
 
@@ -752,7 +967,9 @@ export async function searchSymbols(query) {
   return cachedFetch(`search:${q.toUpperCase()}`, TTL.SEARCH, async () => {
     const json = await fetchJson(
       `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=12&newsCount=0`,
-      YAHOO_HEADERS
+      YAHOO_HEADERS,
+      6000,
+      'yahoo'
     );
     return (json?.quotes || [])
       .filter((item) => item.symbol && item.quoteType !== 'OPTION')
@@ -772,7 +989,9 @@ export async function getNews(symbol = 'SPY') {
   return cachedFetch(`news:${q}`, TTL.NEWS, async () => {
     const json = await fetchJson(
       `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=0&newsCount=12`,
-      YAHOO_HEADERS
+      YAHOO_HEADERS,
+      6000,
+      'yahoo'
     );
     return (json?.news || []).map((n) => ({
       id: n.uuid,
@@ -790,7 +1009,8 @@ export async function getMarketMovers() {
     const json = await fetchJson(
       'https://api.nasdaq.com/api/marketmovers?assetclass=stocks',
       NASDAQ_HEADERS,
-      7000
+      7000,
+      'nasdaq'
     );
     const s = json?.data?.STOCKS || {};
     const mapRows = (rows = [], isActive = false) =>
