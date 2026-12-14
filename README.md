@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="client/public/logo.png" alt="STONKS Terminal Logo" width="84" />
+  <img src="docs/banner.png" alt="STONKS // TERMINAL" width="100%" />
 </p>
 
 # STONKS // TERMINAL

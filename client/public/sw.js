@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stonks-terminal-shell-v1';
+const CACHE_NAME = 'stonks-terminal-shell-v2';
 const PRECACHE_URLS = [
   '/',
   '/index.html',
