@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   DollarSign,
+  Download,
   KeyRound,
+  Lock,
   RefreshCw,
   RotateCcw,
   Shield,
@@ -10,7 +12,7 @@ import {
   UserPlus,
   X,
 } from 'lucide-react';
-import { apiFetch } from '../utils/api.js';
+import { apiFetch, getStoredToken } from '../utils/api.js';
 import { formatMoney, formatPct } from '../utils/format.js';
 
 function generateRandomPassword(length = 12) {
@@ -32,6 +34,7 @@ export default function AdminView({
     allowDemo: true,
     defaultStartingCash: 10000,
   });
+  const [tlsStatus, setTlsStatus] = useState(null);
   const [defaultCashInput, setDefaultCashInput] = useState('10000');
   const [loading, setLoading] = useState(true);
   const [savingSettings, setSavingSettings] = useState(false);
@@ -65,12 +68,14 @@ export default function AdminView({
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [uRes, sRes] = await Promise.all([
+      const [uRes, sRes, tlsRes] = await Promise.all([
         apiFetch('/api/admin/users'),
         apiFetch('/api/admin/settings'),
+        apiFetch('/api/admin/tls').catch(() => null),
       ]);
       setUsers(uRes.users || []);
       setSettings(sRes);
+      if (tlsRes) setTlsStatus(tlsRes);
       setDefaultCashInput(String(sRes.defaultStartingCash ?? 10000));
       onAuthConfigChange?.(sRes);
     } catch (err) {
@@ -79,6 +84,28 @@ export default function AdminView({
       setLoading(false);
     }
   }, [onAuthConfigChange, onToast]);
+
+  const handleDownloadCa = async () => {
+    try {
+      const token = getStoredToken();
+      const res = await fetch('/api/admin/tls/ca', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) {
+        throw new Error('Failed to download Local CA certificate');
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'stonks-local-ca.crt';
+      a.click();
+      URL.revokeObjectURL(url);
+      onToast?.('Downloaded stonks-local-ca.crt — import as a Trusted Root CA to enable browser PWA install over LAN.', 'success');
+    } catch (err) {
+      onToast?.(err.message || 'CA download failed', 'error');
+    }
+  };
 
   useEffect(() => {
     loadAll();
@@ -360,6 +387,46 @@ export default function AdminView({
               SAVE
             </button>
           </form>
+
+          <div
+            style={{
+              width: '100%',
+              borderTop: '1px solid var(--border)',
+              paddingTop: 8,
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Lock size={12} color={tlsStatus?.httpsEnabled ? 'var(--green)' : 'var(--text-muted)'} />
+              <span className="field-label">HTTPS / TLS:</span>
+              <span className={`badge ${tlsStatus?.httpsEnabled ? 'badge-green' : ''}`}>
+                {tlsStatus?.httpsEnabled
+                  ? `HTTPS: ACTIVE (:${tlsStatus.httpsPort})`
+                  : 'HTTPS: DISABLED (HTTP ONLY)'}
+              </span>
+              {tlsStatus?.san && tlsStatus?.httpsEnabled && (
+                <span className="mono text-muted" style={{ fontSize: 10 }}>
+                  SAN: {tlsStatus.san}
+                </span>
+              )}
+            </div>
+
+            {tlsStatus?.caAvailable && (
+              <button
+                id="admin-download-ca-btn"
+                type="button"
+                className="btn btn-xs"
+                onClick={handleDownloadCa}
+                title="Import this Root CA certificate in your browser/OS to trust LAN HTTPS and unlock the PWA Install button"
+              >
+                <Download size={11} /> DOWNLOAD LOCAL CA (.CRT)
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

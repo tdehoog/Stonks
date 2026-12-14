@@ -12,8 +12,11 @@ RUN npm run build --prefix client
 FROM node:22-slim AS runner
 WORKDIR /app
 
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
+
 ENV NODE_ENV=production \
     PORT=3001 \
+    HTTPS_PORT=3443 \
     STONKS_DB_PATH=/app/data/stonks.db
 
 COPY package*.json ./
@@ -22,11 +25,11 @@ RUN npm ci --omit=dev
 COPY server/ ./server/
 COPY --from=builder /app/client/dist ./client/dist
 
-RUN mkdir -p /app/data && chown -R node:node /app
+RUN mkdir -p /app/data /app/certs && chown -R node:node /app
 
 USER node
 
-EXPOSE 3001
+EXPOSE 3001 3443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"

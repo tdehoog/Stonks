@@ -64,6 +64,22 @@ On first startup (when no administrator exists in SQLite yet), the container aut
 | `ALLOW_REGISTRATION` | `true` | Initial self-registration setting (`true` or `false`; editable live in `F7: ADMIN`) |
 | `ALLOW_DEMO` | `true` | Initial 1-Click Demo account setting (`true` or `false`; editable live in `F7: ADMIN`) |
 | `DEFAULT_STARTING_CASH` | `10000` | Default starting paper capital for new accounts (editable live in `F7: ADMIN`) |
+| `HTTPS_ENABLED` | `false` | Enable built-in HTTPS server (`true` or `false`) |
+| `HTTPS_PORT` | `3443` | Built-in HTTPS listening port inside the container |
+| `HTTPS_REDIRECT_HTTP` | `false` | Redirect HTTP requests (`301`) to HTTPS (excludes `/api/health` for Docker healthcheck) |
+| `HTTPS_SAN` | `DNS:localhost,IP:127.0.0.1` | Comma-separated hostnames/IPs for auto-generated TLS certificate (e.g. `DNS:server-media,IP:192.168.2.41`) |
+| `HTTPS_AUTO_SELF_SIGNED` | `true` | Auto-generate a persistent Local Root CA + SAN-signed TLS certificate when `cert.pem`/`key.pem` are missing |
+| `HTTPS_CERT_PATH` | `/app/certs/cert.pem` | Path to custom PEM server certificate |
+| `HTTPS_KEY_PATH` | `/app/certs/key.pem` | Path to custom PEM private key |
+| `HTTPS_CA_PATH` | `/app/certs/ca.crt` | Path to generated Local CA certificate (downloadable from `F7: ADMIN`) |
+
+## HTTPS / TLS & Installable Web App (PWA)
+Browsers only activate Service Workers and show the **Install** button in a **Secure Context** (`https://` or `localhost`). You have two options:
+
+1. **Built-in HTTPS (Self-Signed Local CA)**:
+   Set `HTTPS_ENABLED=true` and `HTTPS_SAN=DNS:your-server,IP:192.168.x.x` in `.env` and restart with `docker compose up -d`. The container generates a persistent Local Root CA (`ca.crt`) and SAN-signed server certificate in `/app/certs`. Sign in to **`F7: ADMIN`**, click **`DOWNLOAD LOCAL CA (.CRT)`**, and import `stonks-local-ca.crt` as a Trusted Root CA in your browser/OS. Opening `https://your-server:3443` will then show a valid green lock and unlock the browser **Install** button.
+2. **Reverse Proxy (Caddy / Nginx Proxy Manager / Traefik)**:
+   Proxy HTTPS traffic with your own domain / Let's Encrypt certificate directly to container port `3001`.
 
 ## Docker / Homeserver Deployment
 The application is containerized with a multi-stage `Dockerfile` and `docker-compose.yml`, including persistent SQLite storage (`stonks_data` volume):

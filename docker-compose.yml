@@ -7,9 +7,18 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-3001}:3001"
+      - "${HTTPS_PORT:-3443}:3443"
     environment:
       NODE_ENV: production
       PORT: 3001
+      HTTPS_ENABLED: ${HTTPS_ENABLED:-false}
+      HTTPS_PORT: 3443
+      HTTPS_REDIRECT_HTTP: ${HTTPS_REDIRECT_HTTP:-false}
+      HTTPS_CERT_PATH: ${HTTPS_CERT_PATH:-/app/certs/cert.pem}
+      HTTPS_KEY_PATH: ${HTTPS_KEY_PATH:-/app/certs/key.pem}
+      HTTPS_CA_PATH: ${HTTPS_CA_PATH:-/app/certs/ca.crt}
+      HTTPS_AUTO_SELF_SIGNED: ${HTTPS_AUTO_SELF_SIGNED:-true}
+      HTTPS_SAN: ${HTTPS_SAN:-DNS:localhost,IP:127.0.0.1}
       STONKS_DB_PATH: /app/data/stonks.db
       JWT_SECRET: ${JWT_SECRET:-replace-with-a-strong-secret-key}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
@@ -20,6 +29,8 @@ services:
       DEFAULT_STARTING_CASH: ${DEFAULT_STARTING_CASH:-10000}
     volumes:
       - stonks_data:/app/data
+      - stonks_certs:/app/certs
 
 volumes:
   stonks_data:
+  stonks_certs:

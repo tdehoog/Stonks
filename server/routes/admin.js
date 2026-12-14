@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import {
@@ -9,6 +10,7 @@ import {
   setSetting,
 } from '../db.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { getTlsConfig } from '../services/tls.js';
 import { adjustUserCash, computePortfolio, resetAccount } from '../services/tradingEngine.js';
 
 const router = Router();
@@ -57,6 +59,28 @@ async function buildUserSummary(userRow) {
 
 router.get('/settings', (_req, res) => {
   res.json(getAppSettings());
+});
+
+router.get('/tls', (_req, res) => {
+  const cfg = getTlsConfig();
+  res.json({
+    httpsEnabled: cfg.enabled,
+    httpsPort: cfg.port,
+    redirectHttp: cfg.redirectHttp,
+    certExists: fs.existsSync(cfg.certPath) && fs.existsSync(cfg.keyPath),
+    caAvailable: fs.existsSync(cfg.caPath),
+    san: cfg.san,
+  });
+});
+
+router.get('/tls/ca', (_req, res) => {
+  const cfg = getTlsConfig();
+  if (!fs.existsSync(cfg.caPath)) {
+    return res.status(404).json({ error: 'No local CA certificate available.' });
+  }
+  res.setHeader('Content-Type', 'application/x-x509-ca-cert');
+  res.setHeader('Content-Disposition', 'attachment; filename="stonks-local-ca.crt"');
+  res.send(fs.readFileSync(cfg.caPath));
 });
 
 router.patch('/settings', (req, res) => {
