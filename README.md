@@ -18,6 +18,7 @@
   - **Options Trading (100× multiplier)**: Calls & Puts (BTO / STC / STO / BTC), live Greeks (`Δ, Γ, Θ, ν, ρ, IV`), and automatic ITM/OTM expiration settlement.
   - **Multi-Currency Accounts & Live FX**: Choose **$10,000 USD** or **€10,000 EUR** initial paper capital on registration with automatic live FX conversion across global exchange currencies (including `GBp`/`GBP`, `EUR`, `JPY`, `CHF`, `HKD`, etc.).
   - **Competitive Leaderboard (`F5: RANK`)**: Live mark-to-market performance rankings against other traders and benchmark desks.
+  - **Installable Web App (PWA)**: Includes `manifest.webmanifest`, maskable app icons, an SSE-safe offline shell Service Worker (`sw.js`), and a top-bar **Install** button (`beforeinstallprompt`). Note: Browsers require a Secure Context (`https://` reverse proxy or `localhost`) to display the native browser Install button.
 
 ## Architecture
 - **Backend**: Node.js 22 ESM + Express 5 + built-in `node:sqlite` (`data/stonks.db`) + JWT & bcryptjs (`server/`)

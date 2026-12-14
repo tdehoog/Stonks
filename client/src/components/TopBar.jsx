@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HelpCircle, LogIn, LogOut, UserPlus } from 'lucide-react';
+import { Download, HelpCircle, LogIn, LogOut, UserPlus } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 import { formatCompact, formatMoney, formatPct } from '../utils/format.js';
 
@@ -29,7 +29,37 @@ export default function TopBar({
   const [results, setResults] = useState([]);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [clocks, setClocks] = useState({ et: '--:--:--', ldn: '--:--:--', tyo: '--:--:--', usSession: 'PRE' });
+  const [installPrompt, setInstallPrompt] = useState(null);
   const wrapRef = useRef(null);
+
+  useEffect(() => {
+    const onBeforeInstall = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setInstallPrompt(null);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handleInstallApp = async () => {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice?.outcome === 'accepted') {
+        setInstallPrompt(null);
+      }
+    } catch {
+      // ignore dismissed or failed prompt
+    }
+  };
 
   useEffect(() => {
     const updateClock = () => {
@@ -271,6 +301,18 @@ export default function TopBar({
               </button>
             )}
           </div>
+        )}
+
+        {installPrompt && (
+          <button
+            id="pwa-install-btn"
+            type="button"
+            className="btn btn-xs"
+            onClick={handleInstallApp}
+            title="Install STONKS Terminal App"
+          >
+            <Download size={11} /> Install
+          </button>
         )}
 
         <button

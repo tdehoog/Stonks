@@ -34,7 +34,18 @@ export function createApp() {
   app.use('/api/admin', adminRoutes);
 
   if (fs.existsSync(path.join(DIST_DIR, 'index.html'))) {
-    app.use(express.static(DIST_DIR));
+    app.use(
+      express.static(DIST_DIR, {
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.webmanifest')) {
+            res.setHeader('Content-Type', 'application/manifest+json');
+            res.setHeader('Cache-Control', 'no-cache');
+          } else if (filePath.endsWith(`${path.sep}sw.js`)) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     // Express 5 safe SPA fallback (avoids path-to-regexp wildcard errors)
     app.use((req, res, next) => {
       if (req.path.startsWith('/api')) return next();
