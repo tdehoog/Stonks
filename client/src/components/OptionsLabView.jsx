@@ -88,7 +88,7 @@ export default function OptionsLabView({
         </span>
       </div>
 
-      <div className="two-col-split" style={{ flex: 1, minHeight: 520 }}>
+      <div className="two-col-split" data-tour="options-lab" style={{ flex: 1, minHeight: 520 }}>
         <div className="panel" style={{ border: '1px solid var(--border)' }}>
           <div className="panel-header">
             <span>LIVE OPTIONS CHAIN ({symbol}) — CLICK BID/ASK TO ANALYZE</span>

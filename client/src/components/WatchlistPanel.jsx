@@ -148,7 +148,7 @@ export default function WatchlistPanel({
   };
 
   return (
-    <aside className="panel" aria-label="Watchlist and global markets monitor">
+    <aside className="panel" data-tour="watchlist" aria-label="Watchlist and global markets monitor">
       <div className="panel-header">
         <span>MARKET MONITOR</span>
         <div style={{ display: 'flex', gap: 3 }}>

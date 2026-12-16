@@ -15,7 +15,7 @@ export default function SecurityHeader({
   const isUp = chg >= 0;
 
   return (
-    <section className="security-header" aria-label="Active security quote header">
+    <section className="security-header" data-tour="security-header" aria-label="Active security quote header">
       <div className="sec-identity">
         <div className="sec-title-row">
           <h1 id="active-symbol-heading" className="sec-ticker" style={{ margin: 0 }}>

@@ -17,6 +17,7 @@ import MarketMoversView from './components/MarketMoversView.jsx';
 import AdminView from './components/AdminView.jsx';
 import AuthModal from './components/AuthModal.jsx';
 import HelpModal from './components/HelpModal.jsx';
+import TutorialOverlay from './components/TutorialOverlay.jsx';
 
 const DEFAULT_WATCHLIST = [
   'AAPL',
@@ -71,7 +72,14 @@ export default function App() {
     defaultStartingCash: 10000,
   });
   const [helpOpen, setHelpOpen] = useState(false);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
   const [toasts, setToasts] = useState([]);
+
+  const startTutorial = useCallback(() => {
+    setHelpOpen(false);
+    setAuthModalMode(null);
+    setTutorialOpen(true);
+  }, []);
 
   const commandInputRef = useRef(null);
   const notifiedOrderIdsRef = useRef(new Set());
@@ -225,6 +233,7 @@ export default function App() {
       if (e.key === 'Escape') {
         setAuthModalMode(null);
         setHelpOpen(false);
+        setTutorialOpen(false);
         return;
       }
       const tag = document.activeElement?.tagName;
@@ -416,6 +425,7 @@ export default function App() {
         onSelectSymbol={handleSelectSymbol}
         onOpenAuth={setAuthModalMode}
         onOpenHelp={() => setHelpOpen(true)}
+        onStartTutorial={startTutorial}
         onLogout={handleLogout}
         user={user}
         authConfig={authConfig}
@@ -581,7 +591,20 @@ export default function App() {
         />
       )}
 
-      {helpOpen && <HelpModal onClose={() => setHelpOpen(false)} />}
+      {helpOpen && (
+        <HelpModal
+          onClose={() => setHelpOpen(false)}
+          onStartTutorial={startTutorial}
+        />
+      )}
+
+      {tutorialOpen && (
+        <TutorialOverlay
+          onClose={() => setTutorialOpen(false)}
+          onNavigateView={setActiveView}
+          onNavigateBottomTab={setBottomTab}
+        />
+      )}
 
       <div className="toast-stack" aria-live="polite">
         {toasts.map((t) => (

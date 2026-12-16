@@ -17,7 +17,7 @@ const TAPE_SYMBOLS = [
 
 export default function TickerTape({ quotes, activeSymbol, onSelectSymbol }) {
   return (
-    <div className="ticker-tape" aria-label="Live market ticker tape">
+    <div className="ticker-tape" data-tour="ticker-tape" aria-label="Live market ticker tape">
       {TAPE_SYMBOLS.map(({ sym, label }) => {
         const q = quotes[sym];
         const pct = q?.changePercent ?? 0;

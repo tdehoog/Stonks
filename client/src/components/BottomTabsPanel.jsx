@@ -54,7 +54,7 @@ export default function BottomTabsPanel({
   ];
 
   return (
-    <section className="panel bottom-tabs-panel" aria-label="Market workspace tabs">
+    <section className="panel bottom-tabs-panel" data-tour="bottom-tabs" aria-label="Market workspace tabs">
       <div className="tabs-bar">
         <div className="tab-list">
           {tabs.map((t) => (

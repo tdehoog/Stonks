@@ -29,7 +29,7 @@ export default function OrderBookDepth({ quote, onPickPrice }) {
   }, [bid, ask, mid, quote?.bidSize]);
 
   return (
-    <section className="panel orderbook-panel" aria-label="Order book depth">
+    <section className="panel orderbook-panel" data-tour="orderbook" aria-label="Order book depth">
       <div className="panel-header">
         <span>ORDER BOOK (L1/L2)</span>
         <span className="text-muted" style={{ fontSize: 9.5 }}>

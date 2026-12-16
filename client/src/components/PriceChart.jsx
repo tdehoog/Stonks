@@ -330,7 +330,7 @@ export default function PriceChart({
   const cur = quote?.currency || 'USD';
 
   return (
-    <section className="chart-panel" aria-label="Price chart and technical indicators">
+    <section className="chart-panel" data-tour="price-chart" aria-label="Price chart and technical indicators">
       <div className="chart-toolbar">
         <div className="toolbar-group">
           {RANGES.map((r) => (

@@ -251,7 +251,7 @@ export default function OrderTicket({
   }, [assetType, selectedOption, estPrice, side, qtyNum]);
 
   return (
-    <section className="panel order-ticket-panel" aria-label="Order entry ticket">
+    <section className="panel order-ticket-panel" data-tour="order-ticket" aria-label="Order entry ticket">
       <div className="panel-header">
         <span>ORDER TICKET</span>
         <span className="text-cyan" style={{ fontSize: 10 }}>

@@ -1,11 +1,12 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { GraduationCap, X } from 'lucide-react';
 
-export default function HelpModal({ onClose }) {
+export default function HelpModal({ onClose, onStartTutorial }) {
   const rows = [
     ['AAPL / SAP.DE / AZN.L / 7203.T / BTC-USD', 'Load any global equity, ETF, index, FX pair, or crypto directly on the terminal'],
     ['NVDA OPT / AAPL CHAIN', 'Open the live Options Chain & Black-Scholes Payoff Lab for that ticker'],
     ['MKT / OPT / PORT / ORD / RANK / MOVE', 'Switch directly between the 6 terminal workspaces (ADMIN for administrators)'],
+    ['TOUR / TUTORIAL', 'Start the interactive 12-step guided tour of the terminal'],
     ['Alt+1 .. Alt+6', 'Keyboard shortcuts for F1: MKT through F6: MOVE (Alt+7 for F7: ADMIN)'],
     ['/ (slash)', 'Focus the CMD> command bar'],
     ['Order book click', 'Auto-populate a Limit price directly from the order book'],
@@ -53,6 +54,19 @@ export default function HelpModal({ onClose }) {
               seconds against live market quotes.
             </div>
           </div>
+
+          {onStartTutorial && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                id="help-start-tutorial-btn"
+                type="button"
+                className="btn btn-amber"
+                onClick={onStartTutorial}
+              >
+                <GraduationCap size={13} /> Start Interactive Tour
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </div>

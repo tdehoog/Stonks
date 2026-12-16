@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Download, HelpCircle, LogIn, LogOut, UserPlus } from 'lucide-react';
+import { Download, GraduationCap, HelpCircle, LogIn, LogOut, UserPlus } from 'lucide-react';
 import { apiFetch } from '../utils/api.js';
 import { formatCompact, formatMoney, formatPct } from '../utils/format.js';
 
@@ -18,6 +18,7 @@ export default function TopBar({
   onSelectSymbol,
   onOpenAuth,
   onOpenHelp,
+  onStartTutorial,
   onLogout,
   user,
   authConfig,
@@ -143,6 +144,8 @@ export default function TopBar({
 
     if (first === 'HELP' || first === '?') {
       onOpenHelp();
+    } else if (first === 'TOUR' || first === 'TUTORIAL') {
+      onStartTutorial?.();
     } else if (
       ['MKT', 'PORT', 'ORD', 'RANK', 'MOVE', 'OPT'].includes(first) ||
       (first === 'ADMIN' && user?.isAdmin)
@@ -184,7 +187,7 @@ export default function TopBar({
         <span>STONKS // TERM</span>
       </div>
 
-      <form className="command-wrap" ref={wrapRef} onSubmit={handleCommandSubmit}>
+      <form className="command-wrap" data-tour="command-bar" ref={wrapRef} onSubmit={handleCommandSubmit}>
         <span className="command-prompt">CMD&gt;</span>
         <input
           id="terminal-command-input"
@@ -224,7 +227,7 @@ export default function TopBar({
         )}
       </form>
 
-      <nav className="fn-tabs" aria-label="Terminal workspaces">
+      <nav className="fn-tabs" data-tour="fn-tabs" aria-label="Terminal workspaces">
         {views.map((v) => (
           <button
             key={v.id}
@@ -255,53 +258,55 @@ export default function TopBar({
           <span>{sseConnected ? 'LIVE' : 'SYNC'}</span>
         </div>
 
-        {user ? (
-          <div className="account-pill">
-            <span className="text-amber" style={{ fontWeight: 700 }}>
-              {user.username}
-            </span>
-            {user.isAdmin && <span className="badge badge-amber">ADMIN</span>}
-            <span>
-              EQ:{' '}
-              <strong>
-                {formatMoney(portfolioSummary?.netEquity ?? user.startingCash, baseCur)}
-              </strong>
-            </span>
-            <span className={retPct >= 0 ? 'text-up' : 'text-down'}>
-              {formatPct(retPct)}
-            </span>
-            <button
-              id="logout-btn"
-              type="button"
-              className="btn btn-xs"
-              onClick={onLogout}
-              title="Sign Out"
-            >
-              <LogOut size={11} />
-            </button>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', gap: 4 }}>
-            <button
-              id="open-login-btn"
-              type="button"
-              className="btn btn-xs"
-              onClick={() => onOpenAuth('login')}
-            >
-              <LogIn size={11} /> Sign In
-            </button>
-            {allowRegistration && (
+        <div data-tour="account-area" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {user ? (
+            <div className="account-pill">
+              <span className="text-amber" style={{ fontWeight: 700 }}>
+                {user.username}
+              </span>
+              {user.isAdmin && <span className="badge badge-amber">ADMIN</span>}
+              <span>
+                EQ:{' '}
+                <strong>
+                  {formatMoney(portfolioSummary?.netEquity ?? user.startingCash, baseCur)}
+                </strong>
+              </span>
+              <span className={retPct >= 0 ? 'text-up' : 'text-down'}>
+                {formatPct(retPct)}
+              </span>
               <button
-                id="open-register-btn"
+                id="logout-btn"
                 type="button"
-                className="btn btn-amber btn-xs"
-                onClick={() => onOpenAuth('register')}
+                className="btn btn-xs"
+                onClick={onLogout}
+                title="Sign Out"
               >
-                <UserPlus size={11} /> Register (${startCapLabel})
+                <LogOut size={11} />
               </button>
-            )}
-          </div>
-        )}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', gap: 4 }}>
+              <button
+                id="open-login-btn"
+                type="button"
+                className="btn btn-xs"
+                onClick={() => onOpenAuth('login')}
+              >
+                <LogIn size={11} /> Sign In
+              </button>
+              {allowRegistration && (
+                <button
+                  id="open-register-btn"
+                  type="button"
+                  className="btn btn-amber btn-xs"
+                  onClick={() => onOpenAuth('register')}
+                >
+                  <UserPlus size={11} /> Register (${startCapLabel})
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         {installPrompt && (
           <button
@@ -314,6 +319,16 @@ export default function TopBar({
             <Download size={11} /> Install
           </button>
         )}
+
+        <button
+          id="start-tutorial-btn"
+          type="button"
+          className="btn btn-xs tour-trigger-btn"
+          onClick={onStartTutorial}
+          title="Start Interactive Beginner Tour (TOUR)"
+        >
+          <GraduationCap size={12} /> TOUR
+        </button>
 
         <button
           id="open-help-btn"
